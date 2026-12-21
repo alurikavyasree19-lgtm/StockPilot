@@ -1,0 +1,6 @@
+{
+  "name": "StockPilot",
+  "description": "Inventory and order management workspace with AI restock advisor and product copy generator.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
