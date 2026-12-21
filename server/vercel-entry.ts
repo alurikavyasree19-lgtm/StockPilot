@@ -53,6 +53,13 @@ function normalizeApiUrl(req: IncomingMessage): void {
   }
 }
 
+export const config = {
+  maxDuration: 30,
+  api: {
+    bodyParser: false,
+  },
+};
+
 export default function handler(req: IncomingMessage, res: ServerResponse): void {
   try {
     normalizeApiUrl(req);
