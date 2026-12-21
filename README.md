@@ -153,26 +153,16 @@ git push -u origin main
 
 ## Deploy to Vercel
 
-Because **StockPilot** is a full-stack app using **Express + persistent SQLite (`better-sqlite3`)**, deploy the frontend and backend like this:
+StockPilot includes a built-in Vercel serverless Express entry point (`api/index.ts`) wired in `vercel.json`, so all `/api/*` requests work directly on Vercel without returning `405`:
 
-1. **Deploy the Backend (Express + SQLite)** to a persistent Node.js host such as **Render**, **Railway**, or **Fly.io** (serverless functions cannot persist a local writable SQLite file across requests):
-   - Start command: `npm start`
-   - Build command: `npm run build`
-   - Add env vars: `GEMINI_API_KEY`, `SESSION_SECRET`, `FRONTEND_URL=https://<your-app>.vercel.app`, and `DATABASE_PATH=/data/stockpilot.db` (attach a persistent disk/volume if available).
-2. **Deploy the Frontend to Vercel**:
-   - Push this repository to GitHub.
-   - Go to [vercel.com/new](https://vercel.com/new) and import your GitHub repository.
-   - Vercel automatically uses `vercel.json` (`npm run build` → `dist/`).
-   - To route `/api/*` requests from your Vercel domain to your deployed backend with zero CORS issues, add a rewrite at the top of `vercel.json` before deploying:
-     ```json
-     {
-       "source": "/api/:path*",
-       "destination": "https://<your-backend-url>/api/:path*"
-     }
-     ```
-   - Click **Deploy**.
+1. Push the latest repository changes to **GitHub**.
+2. Go to [vercel.com/new](https://vercel.com/new) and import your repository (or trigger a redeploy if already connected).
+3. In **Project Settings → Environment Variables**, add:
+   - `SESSION_SECRET`: a strong random string (32+ characters) so login sessions stay valid across serverless instances
+   - `GEMINI_API_KEY`: your Gemini API key (optional — AI copy falls back to manual editing if omitted)
+4. Click **Deploy** (Vercel runs `npm run build` for `dist/` and deploys `api/index.ts` for `/api/*`).
 
-> **Alternative (Single Service):** You can also run the entire app (both frontend `dist/` and Express API) as one service directly on Render/Railway/Fly.io using `npm run build` and `npm start`.
+> **Note on Persistence:** On Vercel serverless, SQLite automatically writes to `/tmp/stockpilot-data/stockpilot.db` and re-seeds demo data on cold starts (suitable for live demos and testing). For permanent multi-day production data, deploy the Express + SQLite backend to a persistent Node.js host (**Render**, **Railway**, or **Fly.io**) with a mounted disk and point the `/api/(.*)` rewrite in `vercel.json` to that backend URL.
 
 ---
 

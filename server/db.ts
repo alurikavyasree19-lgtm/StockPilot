@@ -1,16 +1,22 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import Database from 'better-sqlite3';
 
-const defaultDbPath = path.resolve(process.cwd(), 'data', 'stockpilot.db');
+const isVercel = Boolean(process.env.VERCEL);
+const dataRoot = isVercel
+  ? path.join(os.tmpdir(), 'stockpilot-data')
+  : path.resolve(process.cwd(), 'data');
+
+const defaultDbPath = path.join(dataRoot, 'stockpilot.db');
 const dbPath = process.env.DATABASE_PATH
   ? path.resolve(process.env.DATABASE_PATH)
   : defaultDbPath;
 
 fs.mkdirSync(path.dirname(dbPath), { recursive: true });
 
-export const uploadsDir = path.resolve(process.cwd(), 'data', 'uploads');
+export const uploadsDir = path.join(dataRoot, 'uploads');
 fs.mkdirSync(uploadsDir, { recursive: true });
 
 export const db = new Database(dbPath);

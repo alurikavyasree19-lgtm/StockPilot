@@ -37,7 +37,10 @@ export async function apiFetch<T>(
 
   const contentType = res.headers.get('Content-Type') || '';
   if (!res.ok) {
-    let message = `Request failed (${res.status})`;
+    let message =
+      res.status === 405
+        ? 'API endpoint rejected this request (405). Redeploy with the /api serverless function enabled or point /api to your running backend.'
+        : `Request failed (${res.status})`;
     if (contentType.includes('application/json')) {
       try {
         const body = (await res.json()) as { error?: string };
