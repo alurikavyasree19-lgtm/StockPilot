@@ -14,7 +14,7 @@
       "destination": "/api/index?__path=health"
     },
     {
-      "source": "/((?!api(?:/|$)).*)",
+      "source": "/(.*)",
       "destination": "/index.html"
     }
   ]
