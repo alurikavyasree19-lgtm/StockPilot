@@ -16,6 +16,7 @@ export interface AuthUser {
   email: string;
   role: 'admin' | 'staff';
   active: number;
+  token_version?: number;
 }
 
 export interface AuthenticatedRequest extends Request {
@@ -25,13 +26,15 @@ export interface AuthenticatedRequest extends Request {
 interface TokenPayload {
   uid: number;
   role: 'admin' | 'staff';
+  tv?: number;
   exp: number;
 }
 
-export function signAuthToken(user: Pick<AuthUser, 'id' | 'role'>): string {
+export function signAuthToken(user: Pick<AuthUser, 'id' | 'role'> & { tokenVersion?: number }): string {
   const payload: TokenPayload = {
     uid: user.id,
     role: user.role,
+    tv: typeof user.tokenVersion === 'number' ? user.tokenVersion : 0,
     exp: Date.now() + TOKEN_TTL_MS,
   };
   const encoded = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
@@ -160,11 +163,18 @@ export function requireAuth(req: AuthenticatedRequest, res: Response, next: Next
   }
 
   const user = db
-    .prepare('SELECT id, name, email, role, active FROM users WHERE id = ?')
+    .prepare('SELECT id, name, email, role, active, token_version FROM users WHERE id = ?')
     .get(payload.uid) as AuthUser | undefined;
 
   if (!user || !user.active) {
     res.status(401).json({ error: 'Account is disabled or no longer exists.' });
+    return;
+  }
+
+  const expectedTv = typeof user.token_version === 'number' ? user.token_version : 0;
+  const tokenTv = typeof payload.tv === 'number' ? payload.tv : 0;
+  if (tokenTv !== expectedTv) {
+    res.status(401).json({ error: 'This session was signed out from Account Security. Please sign in again.' });
     return;
   }
 

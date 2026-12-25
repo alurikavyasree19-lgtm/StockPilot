@@ -1,19 +1,23 @@
-import { useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import {
   ArrowLeftRight,
   BarChart3,
   Boxes,
+  CheckCircle2,
   ClipboardList,
   Home,
   LogOut,
   Menu,
   Plus,
+  ShieldAlert,
+  ShieldCheck,
   Sparkles,
   Users,
   X,
 } from 'lucide-react';
+import { apiFetch, formatDateTime } from '../api';
 import { FloatingScrollControls } from './ScrollMotion';
-import type { AppRoute, User } from '../types';
+import type { AppRoute, LoginAlert, User } from '../types';
 
 interface AppShellProps {
   user: User;
@@ -21,6 +25,7 @@ interface AppShellProps {
   breadcrumb: string;
   onNavigate: (route: AppRoute) => void;
   onLogout: () => void;
+  alertsRefreshKey?: number;
   primaryAction?: {
     label: string;
     onClick: () => void;
@@ -42,6 +47,7 @@ const NAV_ITEMS: NavItem[] = [
   { route: 'stock', label: 'Inventory & Stock', icon: ArrowLeftRight },
   { route: 'restock', label: 'Restock Advisor', icon: Sparkles },
   { route: 'staff', label: 'Staff Management', icon: Users, adminOnly: true },
+  { route: 'security', label: 'Account Security', icon: ShieldCheck },
 ];
 
 export function AppShell({
@@ -50,10 +56,44 @@ export function AppShell({
   breadcrumb,
   onNavigate,
   onLogout,
+  alertsRefreshKey = 0,
   primaryAction,
   children,
 }: AppShellProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [unacknowledgedCount, setUnacknowledgedCount] = useState(0);
+  const [latestAlert, setLatestAlert] = useState<LoginAlert | null>(null);
+  const [bannerDismissing, setBannerDismissing] = useState(false);
+
+  const loadAlerts = useCallback(async () => {
+    try {
+      const res = await apiFetch<{ alerts: LoginAlert[]; unacknowledgedCount: number }>(
+        '/api/security/alerts',
+      );
+      setUnacknowledgedCount(res.unacknowledgedCount);
+      const newestUnack = res.alerts.find((a) => a.acknowledged === 0) ?? null;
+      setLatestAlert(newestUnack);
+    } catch {
+      // ignore transient network errors for background alert check
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadAlerts();
+  }, [loadAlerts, activeRoute, alertsRefreshKey]);
+
+  const handleDismissLatest = async () => {
+    if (!latestAlert) return;
+    setBannerDismissing(true);
+    try {
+      await apiFetch(`/api/security/alerts/${latestAlert.id}/acknowledge`, {
+        method: 'POST',
+      });
+      await loadAlerts();
+    } finally {
+      setBannerDismissing(false);
+    }
+  };
 
   const visibleNav = NAV_ITEMS.filter((item) => !item.adminOnly || user.role === 'admin');
 
@@ -103,7 +143,8 @@ export function AppShell({
 
       <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto" aria-label="Primary">
         {visibleNav.map((item) => {
-          const Icon = item.icon;
+          const isSecurity = item.route === 'security';
+          const Icon = isSecurity && unacknowledgedCount > 0 ? ShieldAlert : item.icon;
           const active = isRouteActive(item.route);
           return (
             <button
@@ -113,14 +154,34 @@ export function AppShell({
                 onNavigate(item.route);
                 if (closeMobile) setMobileOpen(false);
               }}
-              className={`w-full flex items-center gap-3 px-3 py-2.5 text-sm font-medium rounded-lg transition-all duration-150 whitespace-nowrap shrink-0 ${
+              className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 text-sm font-medium rounded-lg transition-all duration-150 whitespace-nowrap shrink-0 ${
                 active
                   ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-md shadow-blue-950/30 translate-x-0.5'
                   : 'text-slate-300 hover:text-white hover:bg-slate-800/90 hover:translate-x-0.5'
               }`}
             >
-              <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-white' : 'text-slate-400'}`} />
-              <span>{item.label}</span>
+              <span className="flex items-center gap-3 min-w-0">
+                <Icon
+                  className={`w-4 h-4 shrink-0 ${
+                    isSecurity && unacknowledgedCount > 0
+                      ? active
+                        ? 'text-amber-200 sp-bell-ring'
+                        : 'text-amber-400 sp-bell-ring'
+                      : active
+                        ? 'text-white'
+                        : 'text-slate-400'
+                  }`}
+                />
+                <span className="truncate">{item.label}</span>
+              </span>
+              {isSecurity && unacknowledgedCount > 0 && (
+                <span
+                  className="text-[11px] font-semibold tabular-nums px-1.5 py-0.5 rounded bg-amber-500 text-slate-950 shrink-0"
+                  aria-label={`${unacknowledgedCount} unreviewed login alerts`}
+                >
+                  {unacknowledgedCount}
+                </span>
+              )}
             </button>
           );
         })}
@@ -241,7 +302,56 @@ export function AppShell({
           </div>
         </header>
 
-        <main className="relative z-10 flex-1 w-full px-3 sm:px-5 lg:px-6 py-4 sm:py-6 sp-fade-up">
+        {unacknowledgedCount > 0 && latestAlert && activeRoute !== 'security' && (
+          <div
+            role="alert"
+            className="relative z-10 bg-amber-50/95 border-b border-amber-200 px-3 sm:px-5 lg:px-6 py-3 sp-slide-down sp-accent-stripe"
+          >
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-start sm:items-center gap-3 min-w-0">
+                <ShieldAlert className="w-5 h-5 text-amber-600 shrink-0 mt-0.5 sm:mt-0 sp-bell-ring" />
+                <div className="text-xs sm:text-sm text-amber-950 min-w-0">
+                  <span className="font-semibold">
+                    {latestAlert.isNewDevice
+                      ? 'New device sign-in detected on your account: '
+                      : 'New sign-in detected on your account: '}
+                  </span>
+                  <span className="font-medium">{latestAlert.deviceLabel}</span>
+                  <span className="text-amber-800">
+                    {' '}
+                    · IP {latestAlert.ipAddress} · {formatDateTime(latestAlert.createdAt)}
+                    {unacknowledgedCount > 1 ? ` (+${unacknowledgedCount - 1} more)` : ''}
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleDismissLatest}
+                  disabled={bannerDismissing}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-amber-900 bg-white border border-amber-300 rounded-md hover:bg-amber-100 transition-colors disabled:opacity-60"
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>{bannerDismissing ? 'Saving...' : 'That was me'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('security')}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-slate-900 rounded-md hover:bg-slate-800 transition-colors sp-btn-sheen"
+                >
+                  <ShieldCheck className="w-3.5 h-3.5" />
+                  <span>Secure Account</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        <main
+          key={activeRoute}
+          className="relative z-10 flex-1 w-full px-3 sm:px-5 lg:px-6 py-4 sm:py-6 sp-fade-up"
+        >
           {children}
         </main>
 

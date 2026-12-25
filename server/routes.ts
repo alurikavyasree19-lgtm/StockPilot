@@ -102,12 +102,55 @@ function safeJsonArray<T>(raw: string | null | undefined): T[] {
   }
 }
 
+function getClientIp(req: Request): string {
+  const forwarded = req.get('x-forwarded-for');
+  if (forwarded) {
+    const first = forwarded.split(',')[0]?.trim();
+    if (first) return first.slice(0, 64);
+  }
+  const raw = req.ip || req.socket?.remoteAddress || 'Unknown';
+  return raw.replace(/^::ffff:/, '').slice(0, 64);
+}
+
+function parseDeviceLabel(userAgent: string): string {
+  const ua = userAgent || '';
+  if (!ua.trim()) return 'Unknown device';
+
+  let browser = 'Browser';
+  if (/Edg\//i.test(ua)) browser = 'Edge';
+  else if (/OPR\/|Opera/i.test(ua)) browser = 'Opera';
+  else if (/Chrome\//i.test(ua) && !/Chromium/i.test(ua)) browser = 'Chrome';
+  else if (/Firefox\//i.test(ua)) browser = 'Firefox';
+  else if (/Safari\//i.test(ua) && !/Chrome/i.test(ua)) browser = 'Safari';
+  else if (/curl/i.test(ua)) browser = 'curl';
+  else if (/node|undici/i.test(ua)) browser = 'Node client';
+
+  let os = 'Unknown OS';
+  if (/Windows NT/i.test(ua)) os = 'Windows';
+  else if (/Android/i.test(ua)) os = 'Android';
+  else if (/iPhone/i.test(ua)) os = 'iPhone';
+  else if (/iPad/i.test(ua)) os = 'iPad';
+  else if (/Mac OS X|Macintosh/i.test(ua)) os = 'macOS';
+  else if (/CrOS/i.test(ua)) os = 'ChromeOS';
+  else if (/Linux/i.test(ua)) os = 'Linux';
+
+  return `${browser} on ${os}`.slice(0, 80);
+}
+
 export function registerRoutes(app: Express): void {
   const loginLimiter = createRateLimiter({
     windowMs: 15 * 60 * 1000,
     maxRequests: 15,
     keyPrefix: 'login',
     message: 'Too many login attempts. Please wait a few minutes before trying again.',
+  });
+
+  const securityLimiter = createRateLimiter({
+    windowMs: 15 * 60 * 1000,
+    maxRequests: 25,
+    keyPrefix: 'security',
+    useUserKey: true,
+    message: 'Too many security requests. Please wait a few minutes before trying again.',
   });
 
   const aiLimiter = createRateLimiter({
@@ -134,7 +177,7 @@ export function registerRoutes(app: Express): void {
     }
 
     const row = db
-      .prepare('SELECT id, name, email, password_hash, role, active FROM users WHERE email = ?')
+      .prepare('SELECT id, name, email, password_hash, role, active, token_version FROM users WHERE email = ?')
       .get(email) as
       | {
           id: number;
@@ -143,6 +186,7 @@ export function registerRoutes(app: Express): void {
           password_hash: string;
           role: 'admin' | 'staff';
           active: number;
+          token_version: number;
         }
       | undefined;
 
@@ -156,7 +200,41 @@ export function registerRoutes(app: Express): void {
       return;
     }
 
-    const token = signAuthToken({ id: row.id, role: row.role });
+    const ipAddress = getClientIp(req);
+    const userAgent = (req.get('User-Agent') || '').slice(0, 240);
+    const deviceLabel = parseDeviceLabel(userAgent);
+    const now = new Date().toISOString();
+
+    const seenBefore = db
+      .prepare(
+        'SELECT id FROM login_alerts WHERE user_id = ? AND device_label = ? AND ip_address = ? LIMIT 1',
+      )
+      .get(row.id, deviceLabel, ipAddress) as { id: number } | undefined;
+
+    const isNewDevice = seenBefore ? 0 : 1;
+    const alertInfo = db
+      .prepare(
+        `INSERT INTO login_alerts (user_id, ip_address, device_label, user_agent, is_new_device, acknowledged, created_at)
+         VALUES (?, ?, ?, ?, ?, 0, ?)`,
+      )
+      .run(row.id, ipAddress, deviceLabel, userAgent, isNewDevice, now);
+
+    if (isNewDevice) {
+      logAudit(
+        row.id,
+        row.name,
+        'login_new_device',
+        'user',
+        row.id,
+        `New device login: ${deviceLabel} from ${ipAddress}`,
+      );
+    }
+
+    const token = signAuthToken({
+      id: row.id,
+      role: row.role,
+      tokenVersion: row.token_version ?? 0,
+    });
     setSessionCookie(req, res, token);
 
     res.json({
@@ -167,6 +245,13 @@ export function registerRoutes(app: Express): void {
         email: row.email,
         role: row.role,
       },
+      loginAlert: {
+        id: Number(alertInfo.lastInsertRowid),
+        deviceLabel,
+        ipAddress,
+        isNewDevice,
+        createdAt: now,
+      },
     });
   });
 
@@ -176,8 +261,170 @@ export function registerRoutes(app: Express): void {
   });
 
   app.get('/api/auth/me', requireAuth, (req: AuthenticatedRequest, res: Response) => {
-    res.json({ user: req.user });
+    const u = req.user!;
+    res.json({
+      user: {
+        id: u.id,
+        name: u.name,
+        email: u.email,
+        role: u.role,
+        active: u.active,
+      },
+    });
   });
+
+  // --- Account Security & Login Alerts (Self-scoped) ---
+  app.get('/api/security/alerts', requireAuth, (req: AuthenticatedRequest, res: Response) => {
+    const userId = req.user!.id;
+    const alerts = db
+      .prepare(
+        `SELECT id, ip_address as ipAddress, device_label as deviceLabel,
+                is_new_device as isNewDevice, acknowledged, created_at as createdAt
+         FROM login_alerts
+         WHERE user_id = ?
+         ORDER BY created_at DESC, id DESC
+         LIMIT 25`,
+      )
+      .all(userId);
+
+    const unackRow = db
+      .prepare('SELECT COUNT(*) as count FROM login_alerts WHERE user_id = ? AND acknowledged = 0')
+      .get(userId) as { count: number };
+
+    res.json({
+      alerts,
+      unacknowledgedCount: Number(unackRow?.count ?? 0),
+    });
+  });
+
+  app.post(
+    '/api/security/alerts/:id/acknowledge',
+    requireAuth,
+    (req: AuthenticatedRequest, res: Response) => {
+      try {
+        const alertId = parseIntId(String(req.params.id), 'alert ID');
+        const info = db
+          .prepare('UPDATE login_alerts SET acknowledged = 1 WHERE id = ? AND user_id = ?')
+          .run(alertId, req.user!.id);
+
+        if (info.changes === 0) {
+          res.status(404).json({ error: 'Login alert not found.' });
+          return;
+        }
+        res.json({ ok: true });
+      } catch (err) {
+        const statusCode =
+          err instanceof HttpError ? err.statusCode : 400;
+        res.status(statusCode).json({ error: err instanceof Error ? err.message : 'Invalid request.' });
+      }
+    },
+  );
+
+  app.post(
+    '/api/security/alerts/acknowledge-all',
+    requireAuth,
+    (req: AuthenticatedRequest, res: Response) => {
+      db.prepare('UPDATE login_alerts SET acknowledged = 1 WHERE user_id = ? AND acknowledged = 0').run(
+        req.user!.id,
+      );
+      res.json({ ok: true });
+    },
+  );
+
+  app.post(
+    '/api/security/logout-all-devices',
+    requireAuth,
+    securityLimiter,
+    (req: AuthenticatedRequest, res: Response) => {
+      const userId = req.user!.id;
+      const updated = db.transaction(() => {
+        db.prepare('UPDATE users SET token_version = token_version + 1 WHERE id = ?').run(userId);
+        return db
+          .prepare('SELECT id, role, token_version FROM users WHERE id = ?')
+          .get(userId) as { id: number; role: 'admin' | 'staff'; token_version: number };
+      })();
+
+      logAudit(
+        userId,
+        req.user!.name,
+        'sessions_revoked',
+        'user',
+        userId,
+        'Signed out all other devices via Account Security',
+      );
+
+      const newToken = signAuthToken({
+        id: updated.id,
+        role: updated.role,
+        tokenVersion: updated.token_version,
+      });
+      setSessionCookie(req, res, newToken);
+
+      res.json({ ok: true, token: newToken });
+    },
+  );
+
+  app.post(
+    '/api/security/secure-account',
+    requireAuth,
+    securityLimiter,
+    (req: AuthenticatedRequest, res: Response) => {
+      const currentPassword =
+        typeof req.body?.currentPassword === 'string' ? req.body.currentPassword : '';
+      const newPassword = typeof req.body?.newPassword === 'string' ? req.body.newPassword : '';
+
+      if (!currentPassword || !newPassword) {
+        res.status(400).json({ error: 'Current password and new password are required.' });
+        return;
+      }
+      if (newPassword.length < 8) {
+        res.status(400).json({ error: 'New password must be at least 8 characters long.' });
+        return;
+      }
+      if (newPassword === currentPassword) {
+        res.status(400).json({ error: 'New password must be different from your current password.' });
+        return;
+      }
+
+      const userId = req.user!.id;
+      const row = db
+        .prepare('SELECT id, role, password_hash FROM users WHERE id = ?')
+        .get(userId) as { id: number; role: 'admin' | 'staff'; password_hash: string } | undefined;
+
+      if (!row || !verifyPassword(currentPassword, row.password_hash)) {
+        res.status(401).json({ error: 'Current password is incorrect.' });
+        return;
+      }
+
+      const updated = db.transaction(() => {
+        db.prepare(
+          'UPDATE users SET password_hash = ?, token_version = token_version + 1 WHERE id = ?',
+        ).run(hashPassword(newPassword), userId);
+        db.prepare('UPDATE login_alerts SET acknowledged = 1 WHERE user_id = ?').run(userId);
+        return db
+          .prepare('SELECT id, role, token_version FROM users WHERE id = ?')
+          .get(userId) as { id: number; role: 'admin' | 'staff'; token_version: number };
+      })();
+
+      logAudit(
+        userId,
+        req.user!.name,
+        'password_changed_sessions_revoked',
+        'user',
+        userId,
+        'Changed password and revoked all other sessions via Account Security',
+      );
+
+      const newToken = signAuthToken({
+        id: updated.id,
+        role: updated.role,
+        tokenVersion: updated.token_version,
+      });
+      setSessionCookie(req, res, newToken);
+
+      res.json({ ok: true, token: newToken });
+    },
+  );
 
   // --- Staff Management (Admin Only) ---
   app.get('/api/staff', requireAuth, requireAdmin, (req: AuthenticatedRequest, res: Response) => {

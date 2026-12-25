@@ -131,6 +131,17 @@ export function initSchema(): void {
       created_at TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS login_alerts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      ip_address TEXT NOT NULL DEFAULT 'unknown',
+      device_label TEXT NOT NULL DEFAULT 'Unknown device',
+      user_agent TEXT NOT NULL DEFAULT '',
+      is_new_device INTEGER NOT NULL DEFAULT 0,
+      acknowledged INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL
+    );
+
     CREATE INDEX IF NOT EXISTS idx_variants_product ON variants(product_id);
     CREATE INDEX IF NOT EXISTS idx_orders_status ON orders(status);
     CREATE INDEX IF NOT EXISTS idx_orders_placed ON orders(placed_at);
@@ -139,9 +150,11 @@ export function initSchema(): void {
     CREATE INDEX IF NOT EXISTS idx_stock_movements_created ON stock_movements(created_at);
     CREATE INDEX IF NOT EXISTS idx_stock_movements_product ON stock_movements(product_id);
     CREATE INDEX IF NOT EXISTS idx_audit_logs_created ON audit_logs(created_at);
+    CREATE INDEX IF NOT EXISTS idx_login_alerts_user ON login_alerts(user_id, created_at);
   `);
 
   // Safe migrations if an existing DB file exists from earlier boot
+  ensureColumn('users', 'token_version', 'INTEGER NOT NULL DEFAULT 0');
   ensureColumn('products', 'short_description', "TEXT NOT NULL DEFAULT ''");
   ensureColumn('products', 'seo_keywords', "TEXT NOT NULL DEFAULT '[]'");
   ensureColumn('products', 'created_by', 'INTEGER REFERENCES users(id)');

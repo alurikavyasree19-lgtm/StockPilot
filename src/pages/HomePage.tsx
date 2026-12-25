@@ -10,7 +10,7 @@ import {
   Lock,
   ShieldCheck,
 } from 'lucide-react';
-import { apiFetch, ApiError, formatCurrency, setAuthToken } from '../api';
+import { formatCurrency } from '../api';
 import {
   FloatingScrollControls,
   InlineScrollTopButton,
@@ -21,7 +21,6 @@ import type { AppRoute, User } from '../types';
 interface HomePageProps {
   user: User | null;
   onNavigate: (route: AppRoute, id?: number) => void;
-  onDemoLogin: (user: User, targetRoute?: AppRoute) => void;
 }
 
 interface ProcessStep {
@@ -101,7 +100,7 @@ const SCROLL_SECTIONS = [
   { id: 'capabilities', label: 'Capabilities' },
   { id: 'how-to-check', label: 'How to Check' },
   { id: 'roles', label: 'Roles' },
-  { id: 'demo-access', label: 'Demo Access' },
+  { id: 'access', label: 'Get Started' },
 ];
 
 const PROCESS_STEPS: ProcessStep[] = [
@@ -198,10 +197,8 @@ const ANALYTICS_IMG = '/src/assets/images/section_analytics_desk_1797609399032.j
 const PROCESS_IMG = '/src/assets/images/process_packing_station_1797609394522.jpg';
 const LOGIN_BACKDROP_IMG = '/src/assets/images/login_warehouse_backdrop_1797609397379.jpg';
 
-export function HomePage({ user, onNavigate, onDemoLogin }: HomePageProps) {
+export function HomePage({ user, onNavigate }: HomePageProps) {
   const [activeStepIdx, setActiveStepIdx] = useState(0);
-  const [demoLoading, setDemoLoading] = useState<'admin' | 'staff' | null>(null);
-  const [demoError, setDemoError] = useState<string | null>(null);
   const showcaseRef = useRef<HTMLDivElement>(null);
 
   const currentStep = PROCESS_STEPS[activeStepIdx];
@@ -223,35 +220,8 @@ export function HomePage({ user, onNavigate, onDemoLogin }: HomePageProps) {
     }
   };
 
-  const handleInstantDemo = async (role: 'admin' | 'staff', targetRoute: AppRoute = 'dashboard') => {
-    setDemoError(null);
-    if (user) {
-      onNavigate(targetRoute);
-      return;
-    }
-
-    setDemoLoading(role);
-    try {
-      const credentials =
-        role === 'admin'
-          ? { email: 'admin@stockpilot.demo', password: 'AdminPass123!' }
-          : { email: 'staff@stockpilot.demo', password: 'StaffPass123!' };
-
-      const res = await apiFetch<{ token: string; user: User }>('/api/auth/login', {
-        method: 'POST',
-        body: JSON.stringify(credentials),
-      });
-      setAuthToken(res.token);
-      onDemoLogin(res.user, targetRoute);
-    } catch (err) {
-      setDemoError(
-        err instanceof ApiError
-          ? err.message
-          : 'Could not launch demo session right now. Use Sign In instead.',
-      );
-    } finally {
-      setDemoLoading(null);
-    }
+  const openProtectedRoute = (targetRoute: AppRoute) => {
+    onNavigate(user ? targetRoute : 'login');
   };
 
   return (
@@ -356,17 +326,10 @@ export function HomePage({ user, onNavigate, onDemoLogin }: HomePageProps) {
             <div className="mt-8 flex flex-wrap items-center gap-3.5">
               <button
                 type="button"
-                onClick={() => void handleInstantDemo('admin', 'dashboard')}
-                disabled={demoLoading !== null}
-                className="inline-flex items-center gap-2 px-6 py-3 text-sm font-semibold text-white bg-gradient-to-r from-blue-600 to-indigo-600 rounded-md hover:from-blue-500 hover:to-indigo-500 shadow-lg shadow-blue-950/30 whitespace-nowrap shrink-0 disabled:opacity-60 sp-btn-sheen"
+                onClick={() => openProtectedRoute('dashboard')}
+                className="inline-flex items-center gap-2 px-6 py-3 text-sm font-semibold text-white bg-gradient-to-r from-blue-600 to-indigo-600 rounded-md hover:from-blue-500 hover:to-indigo-500 shadow-lg shadow-blue-950/30 whitespace-nowrap shrink-0 sp-btn-sheen"
               >
-                <span>
-                  {user
-                    ? 'Enter Live Dashboard'
-                    : demoLoading === 'admin'
-                      ? 'Opening Demo...'
-                      : 'Launch Admin Demo'}
-                </span>
+                <span>{user ? 'Enter Live Dashboard' : 'Sign In to Workspace'}</span>
                 <ArrowRight className="w-4 h-4 shrink-0" />
               </button>
 
@@ -378,12 +341,6 @@ export function HomePage({ user, onNavigate, onDemoLogin }: HomePageProps) {
                 <span>Read Process Guide</span>
               </button>
             </div>
-
-            {demoError && (
-              <p role="alert" className="mt-3 text-xs text-red-200">
-                {demoError}
-              </p>
-            )}
           </div>
 
           {/* Grounded Operational Baseline Strip anchored below hero */}
@@ -476,13 +433,13 @@ export function HomePage({ user, onNavigate, onDemoLogin }: HomePageProps) {
               {SHOWCASE_ITEMS.map((item) => (
                 <article
                   key={item.sku}
-                  onClick={() => void handleInstantDemo('admin', 'products')}
+                  onClick={() => openProtectedRoute('products')}
                   role="button"
                   tabIndex={0}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' || e.key === ' ') {
                       e.preventDefault();
-                      void handleInstantDemo('admin', 'products');
+                      openProtectedRoute('products');
                     }
                   }}
                   className="group snap-start shrink-0 w-[290px] sm:w-[330px] lg:w-[360px] rounded-xl overflow-hidden bg-white border border-slate-200 cursor-pointer sp-card-lift"
@@ -778,10 +735,10 @@ export function HomePage({ user, onNavigate, onDemoLogin }: HomePageProps) {
                 </div>
                 <button
                   type="button"
-                  onClick={() => void handleInstantDemo('admin', currentStep.targetRoute)}
+                  onClick={() => openProtectedRoute(currentStep.targetRoute)}
                   className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-gradient-to-r from-blue-600 to-indigo-600 rounded-md hover:from-blue-500 hover:to-indigo-500 shadow-sm whitespace-nowrap shrink-0 sp-btn-sheen"
                 >
-                  <span>{user ? `Open ${currentStep.screen}` : 'Try This Step in Demo'}</span>
+                  <span>{user ? `Open ${currentStep.screen}` : 'Sign In to Open Step'}</span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </button>
               </div>
@@ -851,7 +808,7 @@ export function HomePage({ user, onNavigate, onDemoLogin }: HomePageProps) {
                   <ShieldCheck className="w-5 h-5 text-blue-600 shrink-0" />
                 </div>
                 <p className="mt-1.5 text-xs text-slate-500 font-mono">
-                  admin@stockpilot.demo · Full Store Governance
+                  Full Store Governance · Staff &amp; Audit Control
                 </p>
                 <ul className="mt-5 space-y-2.5 text-sm text-slate-700">
                   {[
@@ -877,7 +834,7 @@ export function HomePage({ user, onNavigate, onDemoLogin }: HomePageProps) {
                   <Lock className="w-5 h-5 text-indigo-600 shrink-0" />
                 </div>
                 <p className="mt-1.5 text-xs text-slate-500 font-mono">
-                  staff@stockpilot.demo · Fulfillment &amp; Catalog
+                  Fulfillment &amp; Catalog · Scoped Permissions
                 </p>
                 <ul className="mt-5 space-y-2.5 text-sm text-slate-700">
                   {[
@@ -897,10 +854,10 @@ export function HomePage({ user, onNavigate, onDemoLogin }: HomePageProps) {
             </Reveal>
           </div>
 
-          {/* Demo Access Banner with architectural warehouse backdrop */}
+          {/* Secure Sign-In Banner with architectural warehouse backdrop */}
           <Reveal delay={2}>
             <div
-              id="demo-access"
+              id="access"
               className="mt-10 relative overflow-hidden rounded-xl border border-slate-300 bg-slate-800 text-white shadow-lg"
             >
               <img
@@ -913,39 +870,30 @@ export function HomePage({ user, onNavigate, onDemoLogin }: HomePageProps) {
 
               <div className="relative p-6 sm:p-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
                 <div className="max-w-xl">
-                  <p className="text-xs font-mono text-blue-300">Ready to Inspect</p>
+                  <p className="text-xs font-mono text-blue-300">Protected Workspace</p>
                   <h3 className="mt-2 text-2xl font-bold text-white">
-                    Jump directly into a seeded demo workspace
+                    Sign in to access your store operations workspace
                   </h3>
                   <p className="mt-2 text-sm text-slate-200 leading-relaxed">
-                    Test both roles right away with 32 seeded products, 58 historical orders, and
-                    live restock velocity calculations, or sign in with custom credentials.
+                    Every route is protected by salted password hashing, signed session tokens,
+                    rate limiting, and server-side role checks for Administrators and Store Staff.
                   </p>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-3 shrink-0">
                   <button
                     type="button"
-                    onClick={() => void handleInstantDemo('admin', 'dashboard')}
-                    disabled={demoLoading !== null}
-                    className="px-4 py-2.5 text-sm font-semibold text-white bg-gradient-to-r from-blue-600 to-indigo-600 rounded-md hover:from-blue-500 hover:to-indigo-500 shadow-md whitespace-nowrap disabled:opacity-60 sp-btn-sheen"
+                    onClick={() => openProtectedRoute('dashboard')}
+                    className="px-5 py-2.5 text-sm font-semibold text-white bg-gradient-to-r from-blue-600 to-indigo-600 rounded-md hover:from-blue-500 hover:to-indigo-500 shadow-md whitespace-nowrap sp-btn-sheen"
                   >
-                    {demoLoading === 'admin' ? 'Signing in...' : 'Open Admin Demo'}
+                    {user ? 'Go to Dashboard' : 'Sign In Securely'}
                   </button>
                   <button
                     type="button"
-                    onClick={() => void handleInstantDemo('staff', 'dashboard')}
-                    disabled={demoLoading !== null}
-                    className="px-4 py-2.5 text-sm font-semibold text-slate-900 bg-white rounded-md hover:bg-slate-100 whitespace-nowrap disabled:opacity-60 sp-btn-sheen"
-                  >
-                    {demoLoading === 'staff' ? 'Signing in...' : 'Open Staff Demo'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onNavigate(user ? 'dashboard' : 'login')}
+                    onClick={() => scrollToElement('how-to-check')}
                     className="px-4 py-2.5 text-sm font-medium text-white bg-slate-900/50 backdrop-blur border border-white/35 rounded-md hover:bg-white/20 transition-colors whitespace-nowrap"
                   >
-                    {user ? 'Go to Dashboard' : 'Sign In Form'}
+                    Review Workflow
                   </button>
                 </div>
               </div>

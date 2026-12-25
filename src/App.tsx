@@ -10,6 +10,7 @@ import { OrdersPage } from './pages/OrdersPage';
 import { ProductFormPage } from './pages/ProductFormPage';
 import { ProductsPage } from './pages/ProductsPage';
 import { RestockAdvisorPage } from './pages/RestockAdvisorPage';
+import { SecurityPage } from './pages/SecurityPage';
 import { StaffManagementPage } from './pages/StaffManagementPage';
 import { StockHistoryPage } from './pages/StockHistoryPage';
 import type { AppRoute, User } from './types';
@@ -39,6 +40,7 @@ function parseHash(): RouteState {
   if (raw === 'stock') return { route: 'stock' };
   if (raw === 'restock') return { route: 'restock' };
   if (raw === 'staff') return { route: 'staff' };
+  if (raw === 'security') return { route: 'security' };
   return { route: 'home' };
 }
 
@@ -66,6 +68,8 @@ function toHash(route: AppRoute, id?: number): string {
       return '#/restock';
     case 'staff':
       return '#/staff';
+    case 'security':
+      return '#/security';
     case 'dashboard':
     default:
       return '#/dashboard';
@@ -98,6 +102,8 @@ function getBreadcrumb(route: AppRoute, id?: number): string {
       return 'Restock Advisor';
     case 'staff':
       return 'Staff Management';
+    case 'security':
+      return 'Account Security';
   }
 }
 
@@ -105,6 +111,7 @@ export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [checkingSession, setCheckingSession] = useState(true);
   const [navState, setNavState] = useState<RouteState>(() => parseHash());
+  const [alertsRefreshKey, setAlertsRefreshKey] = useState(0);
 
   useEffect(() => {
     const onHashChange = () => {
@@ -158,16 +165,7 @@ export default function App() {
 
   // Dedicated Home page (accessible before login and anytime via #/home)
   if (navState.route === 'home') {
-    return (
-      <HomePage
-        user={user}
-        onNavigate={navigate}
-        onDemoLogin={(loggedInUser, targetRoute = 'dashboard') => {
-          setUser(loggedInUser);
-          navigate(targetRoute);
-        }}
-      />
-    );
+    return <HomePage user={user} onNavigate={navigate} />;
   }
 
   if (!user || navState.route === 'login') {
@@ -196,6 +194,7 @@ export default function App() {
       breadcrumb={getBreadcrumb(navState.route, navState.id)}
       onNavigate={(route) => navigate(route)}
       onLogout={handleLogout}
+      alertsRefreshKey={alertsRefreshKey}
       primaryAction={primaryAction}
     >
       {navState.route === 'dashboard' && <DashboardPage onNavigate={navigate} />}
@@ -216,6 +215,9 @@ export default function App() {
           currentUser={user}
           onReturnDashboard={() => navigate('dashboard')}
         />
+      )}
+      {navState.route === 'security' && (
+        <SecurityPage onAlertsChanged={() => setAlertsRefreshKey((k) => k + 1)} />
       )}
     </AppShell>
   );

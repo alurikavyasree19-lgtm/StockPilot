@@ -202,6 +202,15 @@ export interface RestockInsights {
   }>;
 }
 
+export interface LoginAlert {
+  id: number;
+  ipAddress: string;
+  deviceLabel: string;
+  isNewDevice: number;
+  acknowledged: number;
+  createdAt: string;
+}
+
 export type AppRoute =
   | 'home'
   | 'login'
@@ -214,4 +223,5 @@ export type AppRoute =
   | 'order-detail'
   | 'order-new'
   | 'restock'
-  | 'staff';
+  | 'staff'
+  | 'security';

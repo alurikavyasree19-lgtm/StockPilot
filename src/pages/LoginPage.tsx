@@ -43,14 +43,6 @@ export function LoginPage({ onLoginSuccess, onBackHome }: LoginPageProps) {
     await performLogin(email, password);
   };
 
-  const launchDemo = async (role: 'admin' | 'staff') => {
-    const demoEmail = role === 'admin' ? 'admin@stockpilot.demo' : 'staff@stockpilot.demo';
-    const demoPass = role === 'admin' ? 'AdminPass123!' : 'StaffPass123!';
-    setEmail(demoEmail);
-    setPassword(demoPass);
-    await performLogin(demoEmail, demoPass);
-  };
-
   return (
     <div className="relative min-h-screen bg-slate-800 flex flex-col justify-center overflow-hidden px-3 sm:px-6 lg:px-8 py-8 sm:py-12">
       {/* Full-bleed atmospheric warehouse backdrop */}
@@ -88,24 +80,23 @@ export function LoginPage({ onLoginSuccess, onBackHome }: LoginPageProps) {
                 Inventory, order fulfillment, and restock math in one place.
               </h1>
               <p className="mt-4 text-sm text-slate-300 leading-relaxed">
-                Sign in with your administrator or store staff credentials, or launch either demo
-                account directly to inspect the 32 seeded products, 58 historical orders, and
-                30-day restock planner.
+                Sign in with your administrator or store staff account to manage catalog products,
+                inventory movements, customer orders, and 30-day restock planning.
               </p>
             </div>
 
             <div className="mt-8 pt-6 border-t border-white/15 space-y-3 text-xs text-slate-300">
               <div className="flex items-center justify-between gap-4">
-                <span>Administrator demo</span>
-                <span className="font-mono text-slate-100">admin@stockpilot.demo</span>
+                <span>Access control</span>
+                <span className="font-mono text-slate-100">Admin &amp; Staff RBAC</span>
               </div>
               <div className="flex items-center justify-between gap-4">
-                <span>Store staff demo</span>
-                <span className="font-mono text-slate-100">staff@stockpilot.demo</span>
+                <span>Password protection</span>
+                <span className="font-mono text-slate-100">Salted scrypt hashing</span>
               </div>
               <div className="flex items-center justify-between gap-4">
                 <span>Session security</span>
-                <span className="font-mono text-slate-100">scrypt + HMAC token</span>
+                <span className="font-mono text-slate-100">Signed token + rate limit</span>
               </div>
             </div>
           </div>
@@ -114,7 +105,7 @@ export function LoginPage({ onLoginSuccess, onBackHome }: LoginPageProps) {
           <div className="lg:col-span-6 bg-white border border-slate-200 rounded-xl p-6 sm:p-10 shadow-xl sp-stagger-1">
             <h2 className="text-xl font-bold text-slate-900">Sign in to workspace</h2>
             <p className="mt-1 text-xs text-slate-500">
-              Enter your email and password or start a one-click demo session below.
+              Enter your assigned email address and password to continue.
             </p>
 
             {error && (
@@ -177,39 +168,10 @@ export function LoginPage({ onLoginSuccess, onBackHome }: LoginPageProps) {
               </button>
             </form>
 
-            <div className="mt-6 pt-5 border-t border-slate-200">
-              <p className="text-xs font-medium text-slate-700 mb-3">One-click demo sign-in</p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <button
-                  type="button"
-                  disabled={loading}
-                  onClick={() => void launchDemo('admin')}
-                  className="text-left px-3.5 py-2.5 border border-slate-200 rounded-lg hover:bg-slate-50 hover:border-blue-300 transition-colors disabled:opacity-50 sp-card-lift"
-                >
-                  <span className="flex items-center justify-between text-xs font-semibold text-slate-900">
-                    <span>Admin Demo</span>
-                    <ArrowRight className="w-3.5 h-3.5 text-blue-600" />
-                  </span>
-                  <span className="mt-0.5 block text-[11px] text-slate-500 font-mono truncate">
-                    admin@stockpilot.demo
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  disabled={loading}
-                  onClick={() => void launchDemo('staff')}
-                  className="text-left px-3.5 py-2.5 border border-slate-200 rounded-lg hover:bg-slate-50 hover:border-indigo-300 transition-colors disabled:opacity-50 sp-card-lift"
-                >
-                  <span className="flex items-center justify-between text-xs font-semibold text-slate-900">
-                    <span>Staff Demo</span>
-                    <ArrowRight className="w-3.5 h-3.5 text-indigo-600" />
-                  </span>
-                  <span className="mt-0.5 block text-[11px] text-slate-500 font-mono truncate">
-                    staff@stockpilot.demo
-                  </span>
-                </button>
-              </div>
-            </div>
+            <p className="mt-6 pt-5 border-t border-slate-200 text-xs text-slate-500 leading-relaxed">
+              Need an account or password reset? Contact your store administrator to update your
+              access in Staff Management.
+            </p>
           </div>
         </div>
       </div>

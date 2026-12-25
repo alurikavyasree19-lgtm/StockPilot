@@ -19,12 +19,43 @@ export function createApiApp(): express.Express {
   const app = express();
   app.set('trust proxy', 1);
 
+  const isStrictSecurity =
+    Boolean(process.env.VERCEL) || process.env.STRICT_SECURITY_HEADERS === 'true';
+  const isProdRuntime = Boolean(process.env.VERCEL) || process.env.NODE_ENV === 'production';
+
+  // Enforce strict CSP, frameguard, and HSTS on standalone/Vercel deploys while remaining preview-iframe compatible in AI Studio.
+  app.use(
+    helmet({
+      contentSecurityPolicy: isStrictSecurity
+        ? {
+            directives: {
+              defaultSrc: ["'self'"],
+              scriptSrc: ["'self'"],
+              styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+              fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
+              imgSrc: ["'self'", 'data:', 'blob:'],
+              connectSrc: ["'self'"],
+              objectSrc: ["'none'"],
+              frameAncestors: ["'none'"],
+              baseUri: ["'self'"],
+              formAction: ["'self'"],
+            },
+          }
+        : false,
+      frameguard: isStrictSecurity ? { action: 'deny' } : false,
+      hsts: isStrictSecurity ? { maxAge: 31536000, includeSubDomains: true } : false,
+      referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
+      crossOriginResourcePolicy: { policy: 'same-origin' },
+    }),
+  );
+
   // Health check endpoint (no auth, no secrets) to verify Vercel/Node deployment status
   app.get('/api/health', (_req, res) => {
     res.json({
       ok: true,
       runtime: process.env.VERCEL ? 'vercel' : 'node',
       dbReady: initialized,
+      strictSecurityHeaders: isStrictSecurity,
       sessionSecretConfigured: Boolean(
         process.env.SESSION_SECRET && process.env.SESSION_SECRET.trim().length >= 16,
       ),
@@ -34,15 +65,6 @@ export function createApiApp(): express.Express {
       ),
     });
   });
-
-  // Security headers compatible with embedded preview iframes
-  app.use(
-    helmet({
-      contentSecurityPolicy: false,
-      frameguard: false,
-      crossOriginResourcePolicy: { policy: 'cross-origin' },
-    }),
-  );
 
   // Explicit CORS check without wildcard credentials
   const vercelOrigin = process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : undefined;
@@ -56,8 +78,7 @@ export function createApiApp(): express.Express {
       process.env.FRONTEND_URL,
       vercelOrigin,
       vercelProdOrigin,
-      'http://localhost:3000',
-      'http://127.0.0.1:3000',
+      ...(!isProdRuntime ? ['http://localhost:3000', 'http://127.0.0.1:3000'] : []),
     ]
       .filter((v): v is string => Boolean(v && v.trim()))
       .map((v) => v.trim().replace(/\/$/, '')),

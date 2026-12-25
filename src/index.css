@@ -249,6 +249,88 @@
   transform: scale(0.95);
 }
 
+/* Security alert, page transition, and interactive animations */
+@keyframes spSlideDown {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -14px, 0) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes spPopIn {
+  from {
+    opacity: 0;
+    transform: scale(0.94) translate3d(0, 8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+}
+
+@keyframes spBellRing {
+  0%, 82%, 100% {
+    transform: rotate(0deg);
+  }
+  86% {
+    transform: rotate(13deg);
+  }
+  90% {
+    transform: rotate(-11deg);
+  }
+  94% {
+    transform: rotate(7deg);
+  }
+  97% {
+    transform: rotate(-4deg);
+  }
+}
+
+@keyframes spGradientShift {
+  0% {
+    transform: translate3d(-15%, 0, 0);
+  }
+  50% {
+    transform: translate3d(15%, 0, 0);
+  }
+  100% {
+    transform: translate3d(-15%, 0, 0);
+  }
+}
+
+.sp-slide-down {
+  animation: spSlideDown 420ms var(--sp-ease) both;
+}
+
+.sp-pop-in {
+  animation: spPopIn 320ms var(--sp-ease) both;
+}
+
+.sp-bell-ring {
+  animation: spBellRing 3.6s ease-in-out infinite;
+  transform-origin: top center;
+}
+
+.sp-accent-stripe {
+  position: relative;
+  overflow: hidden;
+}
+
+.sp-accent-stripe::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 140%;
+  height: 3px;
+  background: linear-gradient(90deg, #f59e0b, #ef4444, #2563eb, #f59e0b);
+  animation: spGradientShift 5s ease-in-out infinite;
+  pointer-events: none;
+}
+
 /* Hide scrollbar smoothly for horizontal showcase rails */
 .sp-no-scrollbar {
   scrollbar-width: none;
@@ -271,7 +353,11 @@
   .sp-stagger-4,
   .sp-bg-drift,
   .sp-float-bounce,
-  .sp-gentle-float {
+  .sp-gentle-float,
+  .sp-slide-down,
+  .sp-pop-in,
+  .sp-bell-ring,
+  .sp-accent-stripe::before {
     animation: none !important;
     transform: none !important;
     opacity: 1 !important;
